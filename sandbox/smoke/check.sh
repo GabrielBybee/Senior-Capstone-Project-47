@@ -19,8 +19,18 @@ fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
 echo "== Lockdown"
 if [ "$(id -u)" -ne 0 ]; then pass "not running as root (uid $(id -u))"; else fail "running as root"; fi
 if touch /probe 2>/dev/null; then fail "root filesystem is writable"; else pass "root filesystem is read-only"; fi
-interfaces=$(ls /sys/class/net)
-if [ "$interfaces" = "lo" ]; then pass "no network (interfaces: $interfaces)"; else fail "network interfaces: $interfaces"; fi
+if interfaces=$(awk -F: 'NR > 2 {
+    gsub(/[[:space:]]/, "", $1)
+    print $1
+}' /proc/net/dev); then
+    if [ "$interfaces" = "lo" ]; then
+        pass "only loopback network interface"
+    else
+        fail "unexpected network interfaces: $interfaces"
+    fi
+else
+    fail "could not inspect network interfaces"
+fi
 
 echo "== Vulnerable program"
 clang -g -O0 -fsanitize=address,undefined -fno-omit-frame-pointer \
